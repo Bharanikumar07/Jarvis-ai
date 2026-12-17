@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CivicLens – petition triage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Instrument+Sans:wght@400;500;600&family=Noto+Sans+Tamil:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+ <div class="logo"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="13" cy="13" r="9" fill="none" stroke="#ffd23f" stroke-width="3.5"/><path d="M20 20l7 7" stroke="#ffd23f" stroke-width="4" stroke-linecap="round"/><path d="M9 13h8M13 9v8" stroke="#e9eff4" stroke-width="2" stroke-linecap="round"/></svg>CivicLens</div>
+ <nav aria-label="Main"><a href="#citizen" data-k="n1">File a petition</a><a href="#clerk" data-k="n2">Clerk desk</a><a href="#map" data-k="n3">Hotspots</a></nav>
+ <button class="lang" id="lang" aria-label="Switch language">தமிழ்</button>
+</header>
+
+<div class="hero">
+ <div>
+  <h1 data-k="h1">Every petition, read and routed.</h1>
+  <p data-k="hp">Move the lens over the pile. CivicLens sorts each complaint by department and urgency, so clerks decide faster.</p>
+ </div>
+ <div class="field" id="field" aria-label="Interactive demo: a lens that reveals the department and urgency of each petition" role="img">
+  <div class="layer" id="base"></div><div class="layer on" id="lensL"></div><div class="ring"></div>
+ </div>
+</div>
+
+<main>
+<section id="citizen">
+ <div class="grid2">
+  <div class="card">
+   <h2 data-k="fh">Tell us what is wrong</h2>
+   <p class="sub" data-k="fs">Type or speak in Tamil or English. You get a tracking ID right away.</p>
+   <label for="txt" data-k="fl">Your complaint</label>
+   <textarea id="txt" placeholder="e.g. No water in our street for 4 days"></textarea>
+   <div class="row" style="margin-top:.6rem">
+    <button class="btn ghost mic" id="mic" type="button" data-k="mic">🎙 Speak in Tamil</button>
+    <label class="btn ghost" style="margin:0;cursor:pointer" for="file"><span data-k="att">📎 Add photo</span></label><input id="file" type="file" accept="image/*,.pdf" hidden>
+    <span id="fname" class="sub" style="margin:0"></span>
+   </div>
+   <label for="area" data-k="al">Area</label>
+   <select id="area"><option>Velachery</option><option>T. Nagar</option><option>Tambaram</option><option>Adyar</option><option>Anna Nagar</option></select>
+   <div class="row" style="margin-top:1rem"><button class="btn go" id="send" type="button" data-k="send">Send petition</button></div>
+  </div>
+  <div>
+   <div class="card" id="out">
+    <h2 data-k="rh">What CivicLens does</h2>
+    <p class="sub" data-k="rs">Your petition is read, translated, sorted and checked for repeats in about a second. Clerks can always overrule it.</p>
+    <ul class="steps" id="steps"></ul>
+    <div id="result"></div>
+   </div>
+   <div class="card" style="margin-top:1.2rem">
+    <h2 data-k="th">Track a petition</h2>
+    <div class="row"><input id="tid" placeholder="CL-2041" style="flex:1;min-width:140px"><button class="btn" id="tbtn" type="button" data-k="tb">Check status</button></div>
+    <div id="tout"></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="clerk" hidden>
+ <div class="q">
+  <div>
+   <div class="filters" id="filters" role="group" aria-label="Filter"></div>
+   <div class="list" id="list"></div>
+  </div>
+  <div class="card" id="detail" style="align-self:start;position:sticky;top:5rem"></div>
+ </div>
+</section>
+
+<section id="map" hidden>
+ <div class="grid2">
+  <div class="mapbox"><div id="leafletMap" style="width:100%;height:100%;min-height:360px" hidden></div><svg viewBox="0 0 600 420" id="svgmap" role="img" aria-label="Stylised map of Chennai with complaint hotspots">
+   <rect width="600" height="420" fill="#d6e6ee"/>
+   <path d="M0 0H470C500 70 470 130 505 200C535 270 515 340 540 420H0Z" fill="#eef1ea"/>
+   <path d="M0 330C90 300 150 360 250 320S400 340 520 300" fill="none" stroke="#b9d8e6" stroke-width="16"/>
+   <g stroke="#fff" stroke-width="5" fill="none"><path d="M40 40L420 380M0 150H500M200 0V420M330 0L380 420M0 250H520"/></g>
+   <text x="545" y="190" fill="#4a7a92" font-size="14" font-style="italic" transform="rotate(90 545 190)">Bay of Bengal</text>
+   <g id="spots"></g>
+  </svg></div>
+  <div><h2 style="margin-bottom:.8rem" data-k="eh">Escalation alerts</h2><div id="alerts"></div></div>
+ </div>
+</section>
+
+<section id="outcomes" class="out" hidden>
+ <h2 style="font-size:2rem">What CivicLens delivers</h2>
+ <p class="sub">Queue figures update live as you file and route petitions. Test results are marked as not measured yet, because we have not run them.</p>
+ <div class="g4" id="ostats"></div>
+ <div class="grid2" style="margin-top:1rem">
+  <div class="card"><h3>Urgency mix</h3><div id="ubar"></div><h3>Petitions by department</h3><div id="dbars"></div></div>
+  <div class="card"><h3>Before and after</h3>
+   <p class="sub" style="margin:0">Without it: clerks read and route by hand.</p>
+   <ul class="cmp"><li>Wrong or slow routing delays action</li><li>Repeated complaints get missed</li><li>Urgent safety issues wait in the queue</li></ul>
+   <p class="sub" style="margin:1rem 0 0">With CivicLens:</p>
+   <ul class="cmp"><li>Each petition arrives sorted, with a reason and a confidence score</li><li>Repeats are grouped into one case</li><li>Low confidence goes to a clerk, and overdue cases escalate</li></ul>
+   <p class="sub" style="margin:1rem 0 0">Scale: CPGRAMS handled about 27 lakh grievances in 2024 (PIB).</p></div>
+ </div>
+ <h2 class="sec">How a petition flows</h2>
+ <div class="card scroll"><svg id="arch" viewBox="0 0 970 250" style="min-width:760px;width:100%" role="img" aria-label="Pipeline from input through AI models to clerk review, then assign, track, escalate, analyse and resolve"></svg></div>
+ <h2 class="sec">Test results</h2>
+ <div class="g3">
+  <div class="card stat tbd"><b>Not yet</b><span>Classification accuracy. Will be measured on the test set.</span></div>
+  <div class="card stat tbd"><b>Not yet</b><span>Seconds per complaint, from input to result.</span></div>
+  <div class="card stat tbd"><b>200+</b><span>Synthetic petitions planned as the test set.</span></div>
+ </div>
+ <div class="card" style="margin-top:1rem"><h3>Where it can fail</h3><ul class="cmp"><li>Mixed Tamil and English or vague text may be misclassified. These cases go to clerk review.</li><li>Similar wording from different places may be merged. Next step: location matching and clerk corrections.</li><li>An urgent case marked low is the worst failure. Reason, confidence and clerk override are the safeguards.</li></ul></div>
+ <h2 class="sec">Who benefits</h2>
+ <div class="g4">
+  <div class="card"><h3>Citizens</h3><p class="sub" style="margin:0">Faster routing and a status they can see.</p></div>
+  <div class="card"><h3>Clerks</h3><p class="sub" style="margin:0">Less manual sorting and fewer repeats to read.</p></div>
+  <div class="card"><h3>Officers</h3><p class="sub" style="margin:0">Early sight of hotspots and overdue cases.</p></div>
+  <div class="card"><h3>Department heads</h3><p class="sub" style="margin:0">A performance dashboard across departments.</p></div>
+ </div>
+ <h2 class="sec">Beyond one place</h2>
+ <div class="grid2">
+  <div class="card"><h3>India</h3><p class="sub" style="margin:0">Indian languages and state departments. Tamil first, then Hindi and Telugu.</p></div>
+  <div class="card"><h3>Singapore</h3><p class="sub" style="margin:0">English first, with a local agency list. Each region changes language, departments, privacy rules and data.</p></div>
+ </div>
+ <h2 class="sec">What is next</h2>
+ <div class="g3">
+  <div class="card"><h3>Next 2 weeks</h3><p class="sub" style="margin:0">Fix the top failure cases. Pilot with 20 users.</p></div>
+  <div class="card"><h3>Next 3 months</h3><p class="sub" style="margin:0">Add Hindi and Telugu. Improve forecasting.</p></div>
+  <div class="card"><h3>If it works at scale</h3><p class="sub" style="margin:0">Partner with a local body. Take it to a second country.</p></div>
+ </div>
+</section>
+</main>
+<footer data-k="ft">AI assists. Officials make the final decision. Demo data is synthetic.</footer>
+<button id="jv" class="jv" type="button" aria-label="Open CivicLens assistant" aria-expanded="false" title="CivicLens assistant"><i></i></button>
+<div id="jp" class="jp" role="dialog" aria-label="CivicLens assistant" hidden>
+ <div class="jh"><strong>CivicLens Jarvis</strong><label><input type="checkbox" id="jsp"> Speak</label><button type="button" id="jd" aria-label="Dock Jarvis to the side" title="Dock to side">⇥</button><button type="button" id="jx" aria-label="Close assistant">×</button></div>
+ <div class="jc"><button type="button" class="go" data-c="run full demo">Run full demo</button><button type="button" data-c="show outcomes">Outcomes</button><button type="button" data-c="open clerk desk">Clerk desk</button><button type="button" data-c="show hotspots">Hotspots</button></div>
+ <div id="jlog" class="jlog" aria-live="polite"></div>
+ <div class="jin"><input id="jt" placeholder="Type a command, e.g. track CL-2041" aria-label="Command"><button type="button" id="jgo">Send</button><button type="button" id="jmic" aria-label="Speak a command">🎙</button></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+flask>=3.0
+python-dotenv>=1.0.0
+Pillow>=10.0.0
+pypdf>=4.0.0
+pytesseract>=0.3.10
+faster-whisper>=1.0.0
+# Optional heavy HuggingFace models (only needed if CIVICLENS_ENABLE_HF_MODELS=1):
+# transformers>=4.40.0
+# sentence-transformers>=2.6.0
+# torch>=2.2.0
