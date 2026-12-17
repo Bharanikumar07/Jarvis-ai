@@ -415,20 +415,42 @@ def api_ocr():
     uploaded = request.files.get("file")
     try:
         saved_path = save_secure_upload(uploaded)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+    try:
         res = _ocr_service.extract_text(saved_path)
+        return jsonify(
+            text=mask_pii(res.text),
+            backend=res.backend,
+            pages_processed=res.pages_processed,
+            file_name=saved_path.name,
+            ocr_extracted=True,
+        )
     except FileNotFoundError as exc:
         return jsonify(error=str(exc)), 404
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        # Distinguish corrupt files from valid scene photos that simply have no text
+        msg = str(exc)
+        if "no readable text" in msg.lower():
+            return jsonify(
+                text="",
+                backend="attachment-only",
+                pages_processed=1,
+                file_name=saved_path.name,
+                ocr_extracted=False,
+                message="Image attached. No readable text detected — please describe the issue below.",
+            )
+        return jsonify(error=msg), 400
     except RuntimeError as exc:
-        return jsonify(error=str(exc)), 503
-
-    return jsonify(
-        text=mask_pii(res.text),
-        backend=res.backend,
-        pages_processed=res.pages_processed,
-        file_name=saved_path.name,
-    )
+        return jsonify(
+            text="",
+            backend="attachment-only",
+            pages_processed=1,
+            file_name=saved_path.name,
+            ocr_extracted=False,
+            message=f"Image attached ({exc}). You can still type your complaint and submit.",
+        )
 
 
 @api_bp.post("/voice")

@@ -38,13 +38,13 @@ function classifyMock(t,area){const s=t.toLowerCase();let best="Other",n=0;for(c
  const why=n?`Matched ${DEPT[best].filter(k=>s.includes(k)).map(k=>"‘"+k+"’").join(", ")} for ${best}; urgency set by wording such as duration or danger.`:"No clear keywords found. Sent to clerk review.";
  return{dept:best,urg,conf,dup,why,matching_ids:[]}}
 
-const API_BASE='';
+const API_BASE=location.protocol==='file:'?'http://127.0.0.1:5000':'';
 async function apiFetch(path,opts={}){
- const c=new AbortController();const timer=setTimeout(()=>c.abort(),6000);
+ const c=new AbortController();const timeoutMs=opts.timeoutMs||15000;const timer=setTimeout(()=>c.abort(),timeoutMs);
  try{const headers=Object.assign({"X-CivicLens-Client":"web"},opts.headers||{});
  const r=await fetch(API_BASE+path,Object.assign({},opts,{headers,signal:c.signal}));
  clearTimeout(timer);if(!r.ok){let msg="Request failed";try{const err=await r.json();if(err.error)msg=err.error}catch(_){}throw new Error(msg)}
- return await r.json()}catch(e){clearTimeout(timer);throw e}}
+ return await r.json()}catch(e){clearTimeout(timer);if(e.name==="AbortError")throw new Error("Request timed out");if(e.message==="Failed to fetch")throw new Error("Backend server unreachable. Run 'python app.py' and open http://127.0.0.1:5000");throw e}}
 
 async function tryApiSubmit(text,area,fileObj){
  try{
@@ -82,9 +82,10 @@ $("#file").onchange=async e=>{
  if(!f)return;
  try{
   const fd=new FormData();fd.append("file",f);
-  const res=await apiFetch('/api/ocr',{method:'POST',body:fd});
+  const res=await apiFetch('/api/ocr',{method:'POST',body:fd,timeoutMs:25000});
   if(res&&res.text){if(!$("#txt").value.trim())$("#txt").value=res.text;toast(`OCR extracted text (${res.backend})`)}
- }catch(err){toast(err.message||"Document attached (OCR unavailable)")}
+  else if(res&&res.message){toast(res.message)}
+ }catch(err){toast(err.message||"Image attached (OCR unavailable)")}
 };
 
 $("#send").onclick=()=>{

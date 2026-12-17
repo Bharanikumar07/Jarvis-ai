@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from flask import Flask, send_from_directory
+from flask import Flask, request, send_from_directory
 
 from backend.config import DATABASE_PATH
 from backend.routes import api_bp
@@ -31,6 +31,17 @@ def create_app(db_path: Optional[Path] = None, auto_seed: bool = True) -> Flask:
         seed_database(target_count=220, db_path=db_path or DATABASE_PATH)
 
     app.register_blueprint(api_bp)
+
+    @app.after_request
+    def _add_cors_headers(response):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Role, X-CivicLens-Client"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+        return response
+
+    @app.route("/api/<path:_subpath>", methods=["OPTIONS"])
+    def _api_options(_subpath: str):
+        return ("", 204)
 
     @app.get("/")
     def index():
