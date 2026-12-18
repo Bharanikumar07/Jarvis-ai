@@ -489,7 +489,7 @@ def api_clerk_list_petitions():
     flt = (request.args.get("filter") or "All").strip()
     dept = (request.args.get("department") or "").strip()
     area = (request.args.get("area") or "").strip()
-    limit = min(300, max(1, int(request.args.get("limit", 120))))
+    limit = min(500, max(1, int(request.args.get("limit", 500))))
 
     clauses: List[str] = []
     params: List[Any] = []
@@ -659,7 +659,9 @@ def api_clerk_override(tracking_id: str):
             """,
             (row["id"],),
         ).fetchone()
-    return jsonify(_serialize_petition(updated))
+    payload = _serialize_petition(updated)
+    payload["assigned_to"] = dept_row["officer_title"]
+    return jsonify(payload)
 
 
 @api_bp.post("/clerk/petitions/<tracking_id>/assign")
@@ -795,22 +797,22 @@ def api_escalate_area(area: str):
         loc = conn.execute("SELECT id, name FROM locations WHERE LOWER(name) = LOWER(?)", (area.strip(),)).fetchone()
         if loc is None:
             return jsonify(error=f"Area '{area}' not found."), 404
-        conn.execute(
+        cur = conn.execute(
             """
             UPDATE petitions
             SET is_escalated = 1, updated_at = ?
-            WHERE location_id = ? AND status != 'Resolved' AND urgency IN ('Critical', 'High')
+            WHERE location_id = ? AND status != 'Resolved'
             """,
             (now_iso, loc["id"]),
         )
         conn.execute(
             """
             INSERT INTO audit_logs (petition_id, actor_role, actor_name, action_type, previous_value, new_value, details, created_at)
-            VALUES (NULL, 'officer', 'Duty Officer', 'area_escalation', '', ?, 'Hotspot escalation triggered', ?)
+            VALUES (NULL, 'officer', 'Duty Officer', 'area_escalation', '', ?, ?, ?)
             """,
-            (loc["name"], now_iso),
+            (loc["name"], f"Escalated {cur.rowcount} active petitions in {loc['name']}", now_iso),
         )
-    return jsonify(ok=True, area=loc["name"], escalated=True)
+    return jsonify(ok=True, area=loc["name"], escalated=True, escalated_count=int(cur.rowcount))
 
 
 @api_bp.get("/analytics")

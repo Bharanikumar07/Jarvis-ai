@@ -55,7 +55,7 @@ async function tryApiSubmit(text,area,fileObj){
 
 async function syncBackend(){
  try{
-  const [q,h,a]=await Promise.all([apiFetch('/api/clerk/petitions?limit=150'),apiFetch('/api/hotspots'),apiFetch('/api/analytics')]);
+  const [q,h,a]=await Promise.all([apiFetch('/api/clerk/petitions?limit=500'),apiFetch('/api/hotspots'),apiFetch('/api/analytics')]);
   if(q&&Array.isArray(q.petitions)){DB=q.petitions;backendOnline=true}
   if(h&&Array.isArray(h.hotspots)){HOTSPOTS=h}
   if(a&&a.actual_statistics){ANALYTICS=a}
@@ -121,11 +121,11 @@ async function trk(){
 $("#tbtn").onclick=trk;$("#tid").onkeydown=e=>e.key=="Enter"&&trk();
 
 /* Clerk desk */
-let flt="All",sel=null;
+let flt="All",sel=null,routedBanner={id:null,msg:""};
 function renderList(){const fs=["All","Needs review","Critical","High","Medium","Low"];
  $("#filters").innerHTML=fs.map(f=>`<button type="button" aria-pressed="${f==flt}" data-f="${f}">${f}</button>`).join("");
  const rows=DB.filter(p=>flt=="All"||(flt=="Needs review"?(p.needs_human_review||p.conf<.6):p.urg==flt));
- $("#list").innerHTML=rows.length?rows.slice(0,80).map(p=>`<button class="it ${p.urg}" type="button" data-id="${p.id}" aria-pressed="${sel==p.id}" style="--c:${COL[p.urg]||"var(--med)"}"><div><div class="t">${esc(p.text)}</div><small>${p.id} · ${esc(p.area)} · ${esc(p.dept)}${p.dup?` · ${p.dup} repeats`:""}</small></div><div style="text-align:right"><span class="chip" style="--c:${COL[p.urg]||"var(--med)"}">${p.urg}</span>${p.conf<.6?`<div class="flag">Review</div>`:`<small>${Math.round(p.conf*100)}%</small>`}</div></button>`).join(""):`<p class="sub">Nothing here. Pick another filter.</p>`;
+ $("#list").innerHTML=rows.length?rows.slice(0,120).map(p=>`<button class="it ${p.urg}" type="button" data-id="${p.id}" aria-pressed="${sel==p.id}" style="--c:${COL[p.urg]||"var(--med)"}"><div><div class="t">${esc(p.text)}</div><small>${p.id} · ${esc(p.area)} · ${esc(p.dept)}${p.dup?` · ${p.dup} repeats`:""}</small></div><div style="text-align:right"><span class="chip" style="--c:${COL[p.urg]||"var(--med)"}">${p.urg}</span>${p.conf<.6?`<div class="flag">Review</div>`:`<small>${Math.round(p.conf*100)}%</small>`}</div></button>`).join(""):`<p class="sub">Nothing here. Pick another filter.</p>`;
  renderDetail();drawOut()}
 
 function drawOut(){
@@ -152,16 +152,28 @@ function renderDetail(){const p=DB.find(x=>x.id==sel),d=$("#detail");
  if(!p){d.innerHTML=`<h2>Pick a petition</h2><p class="sub" style="margin:0">Select a petition from the queue to see why CivicLens sorted it that way.</p>`;return}
  const opt=(a,v)=>a.map(x=>`<option ${x==v?"selected":""}>${x}</option>`).join("");
  const matches=Array.isArray(p.matching_ids)&&p.matching_ids.length?` (${p.matching_ids.slice(0,4).join(", ")})`:"";
+ const banner=routedBanner.id===p.id?`<div class="alert" style="--c:var(--lo);margin:.8rem 0 0"><strong>Routed &amp; saved</strong><div class="sub" style="margin:.2rem 0 0">${esc(routedBanner.msg)}</div></div>`:"";
  d.innerHTML=`<h2>${p.id}</h2><p class="sub">${esc(p.text)}</p>
  <dl class="kv"><dt>Confidence</dt><dd><div class="row"><div class="bar ${p.conf<.6?"low":""}" style="flex:1"><span style="width:${p.conf*100}%"></span></div>${Math.round(p.conf*100)}%</div></dd><dt>Why</dt><dd>${esc(p.why)}</dd><dt>Repeats</dt><dd>${p.dup?`${p.dup} similar complaints grouped${esc(matches)}`:"None found"}</dd><dt>Status</dt><dd>${STG[p.st]||p.status}</dd></dl>
  <label for="od">Department</label><select id="od">${opt(DEPTS,p.dept)}</select>
  <label for="ou">Urgency</label><select id="ou">${opt(URGS,p.urg)}</select>
- <div class="row" style="margin-top:1rem"><button class="btn go" id="ok" type="button">Confirm and route</button></div>`;
+ <div class="row" style="margin-top:1rem"><button class="btn go" id="ok" type="button">Confirm and route</button></div>${banner}`;
  $("#ok").onclick=async()=>{
   const nd=$("#od").value,nu=$("#ou").value;
   try{
-   if(backendOnline){await apiFetch('/api/clerk/petitions/'+encodeURIComponent(p.id)+'/override',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({department:nd,urgency:nu})});await syncBackend()}
-   else{p.dept=nd;p.urg=nu;p.conf=1;p.st=Math.max(p.st,1);renderList();drawMap()}
+   if(backendOnline){
+    const updated=await apiFetch('/api/clerk/petitions/'+encodeURIComponent(p.id)+'/override',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({department:nd,urgency:nu})});
+    const officer=updated.assigned_to?` · Assigned to ${updated.assigned_to}`:"";
+    routedBanner={id:p.id,msg:`Routed to ${nd} (${nu} urgency)${officer} · Status: ${updated.status||"Assigned"}. Track it on File a petition -> Track.`};
+    if(flt!=="All"&&flt!==nu){flt="All"}
+    await syncBackend();
+    $("#tid").value=p.id;trk();
+   }else{
+    p.dept=nd;p.urg=nu;p.conf=1;p.st=Math.max(p.st,1);
+    routedBanner={id:p.id,msg:`Routed to ${nd} (${nu} urgency) · Status: ${STG[p.st]}.`};
+    if(flt!=="All"&&flt!==nu){flt="All"}
+    renderList();drawMap();
+   }
    toast(`${p.id} routed to ${nd}`)
   }catch(err){toast(err.message||"Could not update petition")}
  }}
@@ -195,14 +207,30 @@ function drawMap(){
  const spots=(HOTSPOTS&&HOTSPOTS.hotspots)?HOTSPOTS.hotspots:SP_FALLBACK;
  const alerts=(HOTSPOTS&&HOTSPOTS.alerts)?HOTSPOTS.alerts:SP_FALLBACK;
  $("#spots").innerHTML=spots.map(s=>`<g class="hs"><circle class="p" cx="${s.svg_x}" cy="${s.svg_y}" r="${12+Math.min(20,s.active_count)*1.6}" fill="${COL[s.severity]||"var(--med)"}"/><circle cx="${s.svg_x}" cy="${s.svg_y}" r="${8+Math.min(14,s.active_count*.7)}" fill="${COL[s.severity]||"var(--med)"}" stroke="#fff" stroke-width="3"/><text x="${s.svg_x}" y="${s.svg_y+4}" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">${s.active_count}</text><text x="${s.svg_x}" y="${s.svg_y+30}" text-anchor="middle" fill="#0d1b2a" font-size="12" font-weight="600">${esc(s.area)}</text></g>`).join("");
- $("#alerts").innerHTML=alerts.slice(0,4).map((a,i)=>`<div class="alert" style="--c:${COL[a.severity]||"var(--med)"}"><strong>${esc(a.department||a.top_department)} in ${esc(a.area)}</strong><div class="sub" style="margin:.2rem 0 .5rem">${a.active_count} active complaints${a.overdue_count?` · ${a.overdue_count} overdue`:""}.</div><button class="btn ${i?"ghost":""}" type="button" data-n="${esc(a.area)}" ${a.escalated?"disabled":""}>${a.escalated?"Escalated":"Escalate to officer"}</button></div>`).join("");
+$("#alerts").innerHTML=alerts.slice(0,4).map((a,i)=>`<div class="alert" style="--c:${COL[a.severity]||"var(--med)"}"><strong>${esc(a.department||a.top_department)} in ${esc(a.area)}</strong><div class="sub" style="margin:.2rem 0 .5rem">${a.active_count} active complaints${a.overdue_count?` · ${a.overdue_count} overdue`:""}.${a.escalated?" <b>Escalated to Duty Officer.</b>":""}</div><button class="btn ${a.escalated?"ghost":(i?"ghost":"")}" type="button" data-n="${esc(a.area)}" ${a.escalated?"disabled":""}>${a.escalated?"Escalated to Officer":"Escalate to officer"}</button></div>`).join("");
  if(!$("#map").hidden)renderLeaflet(spots);
 }
 
 $("#alerts").onclick=async e=>{
- const n=e.target.dataset.n;if(!n)return;
- try{if(backendOnline)await apiFetch('/api/alerts/'+encodeURIComponent(n)+'/escalate',{method:'POST'})}catch(_){}
- e.target.disabled=true;e.target.textContent="Escalated";toast("Alert sent for "+n)
+ const btn=e.target.closest("button[data-n]");if(!btn)return;
+ const n=btn.dataset.n;
+ btn.disabled=true;btn.textContent="Escalating...";
+ try{
+  let msg=`Alert escalated to Duty Officer for ${n}`;
+  if(backendOnline){
+   const res=await apiFetch('/api/alerts/'+encodeURIComponent(n)+'/escalate',{method:'POST'});
+   if(res&&res.escalated_count!==undefined)msg=`Escalated ${res.escalated_count} active complaints in ${n} to Duty Officer`;
+   await syncBackend();
+  }else{
+   btn.textContent="Escalated to Officer";
+  }
+  const spot=(HOTSPOTS?.hotspots||SP_FALLBACK).find(s=>s.area===n);
+  if(spot&&leafletInstance){leafletInstance.setView([spot.lat,spot.lng],13)}
+  toast(msg);
+ }catch(err){
+  btn.disabled=false;btn.textContent="Escalate to officer";
+  toast(err.message||"Could not escalate alert");
+ }
 };
 
 /* Assistant */

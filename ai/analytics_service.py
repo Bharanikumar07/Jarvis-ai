@@ -153,6 +153,13 @@ def compute_hotspots_and_alerts(conn: sqlite3.Connection) -> Dict[str, Any]:
             }
         )
 
+    escalated_areas = {
+        r["new_value"]
+        for r in conn.execute(
+            "SELECT DISTINCT new_value FROM audit_logs WHERE action_type = 'area_escalation'"
+        ).fetchall()
+    }
+
     alerts = [
         {
             "area": h["area"],
@@ -161,7 +168,7 @@ def compute_hotspots_and_alerts(conn: sqlite3.Connection) -> Dict[str, Any]:
             "active_count": h["active_count"],
             "critical_count": h["critical_count"],
             "overdue_count": h["overdue_count"],
-            "escalated": h["escalated_count"] > 0,
+            "escalated": h["area"] in escalated_areas,
             "message": (
                 f"{h['active_count']} active petitions ({h['critical_count']} critical, {h['overdue_count']} overdue)."
             ),
